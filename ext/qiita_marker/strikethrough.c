@@ -8,16 +8,29 @@ static cmark_node *match(cmark_syntax_extension *self, cmark_parser *parser,
                          cmark_node *parent, unsigned char character,
                          cmark_inline_parser *inline_parser) {
   cmark_node *res = NULL;
-  int left_flanking, right_flanking, punct_before, punct_after, delims;
+  int left_flanking = 0, right_flanking = 0, punct_before, punct_after;
   char buffer[101];
 
   if (character != '~')
     return NULL;
 
-  delims = cmark_inline_parser_scan_delimiters(
-      inline_parser, sizeof(buffer) - 1, '~',
-      &left_flanking,
-      &right_flanking, &punct_before, &punct_after);
+  cmark_chunk *input = cmark_inline_parser_get_chunk(inline_parser);
+  int start = cmark_inline_parser_get_offset(inline_parser);
+  int delims = 0;
+  while (delims < (int)sizeof(buffer) - 1 && delims < input->len - start &&
+         input->data[start + delims] == '~') {
+    delims++;
+  }
+
+  // Only one or two tildes can be delimiters. Looking for flanking
+  // characters on every literal chunk would rescan the same long run.
+  if (delims <= 2) {
+    cmark_inline_parser_scan_delimiters(inline_parser, delims, '~',
+                                        &left_flanking, &right_flanking,
+                                        &punct_before, &punct_after);
+  } else {
+    cmark_inline_parser_set_offset(inline_parser, start + delims);
+  }
 
   memset(buffer, '~', delims);
   buffer[delims] = 0;
